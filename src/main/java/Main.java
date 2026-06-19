@@ -123,12 +123,16 @@ public class Main {
                     }
 
                     String status = job.process.isAlive() ? "Running" : "Done";
+                    String commandToPrint = job.command;
+                    if (!job.process.isAlive() && commandToPrint.endsWith("&")) {
+                        commandToPrint = commandToPrint.substring(0, commandToPrint.length() - 1).trim();
+                    }
 
                     out.printf("[%d]%s  %-22s %s%n",
                             job.id,
                             marker,
                             status,
-                            job.command);
+                            commandToPrint);
                 }
 
                 jobs.clear();
