@@ -19,10 +19,19 @@ public class Main {
             if (partsList.isEmpty()) continue;
 
             File stdoutFile = null;
+            File stderrFile = null;
 
             for (int i = 0; i < partsList.size(); i++) {
-                if (partsList.get(i).equals(">") || partsList.get(i).equals("1>")) {
+                String token = partsList.get(i);
+
+                if (token.equals(">") || token.equals("1>")) {
                     stdoutFile = resolvePath(currentDirectory, partsList.get(i + 1));
+                    partsList = new ArrayList<>(partsList.subList(0, i));
+                    break;
+                }
+
+                if (token.equals("2>")) {
+                    stderrFile = resolvePath(currentDirectory, partsList.get(i + 1));
                     partsList = new ArrayList<>(partsList.subList(0, i));
                     break;
                 }
@@ -107,11 +116,18 @@ public class Main {
             ProcessBuilder processBuilder = new ProcessBuilder(partsList);
             processBuilder.directory(currentDirectory);
 
+            processBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
+
             if (stdoutFile != null) {
                 processBuilder.redirectOutput(stdoutFile);
-                processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
             } else {
-                processBuilder.inheritIO();
+                processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+            }
+
+            if (stderrFile != null) {
+                processBuilder.redirectError(stderrFile);
+            } else {
+                processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
             }
 
             Process process = processBuilder.start();
