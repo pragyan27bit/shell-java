@@ -7,6 +7,11 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
+        enableRawMode();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            disableRawMode();
+        }));
+
         File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
@@ -164,8 +169,17 @@ public class Main {
                 processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
             }
 
+            boolean wasRaw = isRawMode;
+            if (wasRaw) {
+                disableRawMode();
+            }
+
             Process process = processBuilder.start();
             process.waitFor();
+
+            if (wasRaw) {
+                enableRawMode();
+            }
 
             if (stdoutFile != null) out.close();
         }
@@ -271,61 +285,56 @@ public class Main {
     }
 
     private static String readLine() throws Exception {
-        enableRawMode();
         StringBuilder buffer = new StringBuilder();
         boolean hasChars = false;
-        try {
-            while (true) {
-                int c = System.in.read();
-                if (c == -1) {
-                    if (!hasChars) {
-                        return null;
-                    }
-                    break;
+        while (true) {
+            int c = System.in.read();
+            if (c == -1) {
+                if (!hasChars) {
+                    return null;
                 }
-                hasChars = true;
-                if (c == '\n' || c == '\r') {
-                    if (isRawMode) {
-                        System.out.print("\r\n");
+                break;
+            }
+            hasChars = true;
+            if (c == '\n' || c == '\r') {
+                if (isRawMode) {
+                    System.out.print("\r\n");
+                    System.out.flush();
+                }
+                break;
+            } else if (c == '\t') {
+                if (isRawMode) {
+                    String prefix = buffer.toString();
+                    List<String> candidates = List.of("echo", "exit");
+                    List<String> matches = new ArrayList<>();
+                    for (String b : candidates) {
+                        if (b.startsWith(prefix)) {
+                            matches.add(b);
+                        }
+                    }
+                    if (matches.size() == 1) {
+                        String match = matches.get(0);
+                        String suffix = match.substring(prefix.length()) + " ";
+                        buffer.append(suffix);
+                        System.out.print(suffix);
                         System.out.flush();
                     }
-                    break;
-                } else if (c == '\t') {
+                }
+            } else if (c == 127 || c == 8) {
+                if (buffer.length() > 0) {
+                    buffer.deleteCharAt(buffer.length() - 1);
                     if (isRawMode) {
-                        String prefix = buffer.toString();
-                        List<String> candidates = List.of("echo", "exit");
-                        List<String> matches = new ArrayList<>();
-                        for (String b : candidates) {
-                            if (b.startsWith(prefix)) {
-                                matches.add(b);
-                            }
-                        }
-                        if (matches.size() == 1) {
-                            String match = matches.get(0);
-                            String suffix = match.substring(prefix.length()) + " ";
-                            buffer.append(suffix);
-                            System.out.print(suffix);
-                            System.out.flush();
-                        }
-                    }
-                } else if (c == 127 || c == 8) {
-                    if (buffer.length() > 0) {
-                        buffer.deleteCharAt(buffer.length() - 1);
-                        if (isRawMode) {
-                            System.out.print("\b \b");
-                            System.out.flush();
-                        }
-                    }
-                } else {
-                    buffer.append((char) c);
-                    if (isRawMode) {
-                        System.out.print((char) c);
+                        System.out.print("\b \b");
                         System.out.flush();
                     }
+                }
+            } else {
+                buffer.append((char) c);
+                if (isRawMode) {
+                    System.out.print((char) c);
+                    System.out.flush();
                 }
             }
-        } finally {
-            disableRawMode();
         }
         return buffer.toString();
     }
