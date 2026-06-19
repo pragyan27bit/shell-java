@@ -100,30 +100,39 @@ public class Main {
             }
 
             if (cmd.equals("jobs")) {
-                List<Job> running = new ArrayList<>();
+                List<Job> remaining = new ArrayList<>();
+                List<Job> display = new ArrayList<>();
 
                 for (Job job : jobs) {
                     if (job.process.isAlive()) {
-                        running.add(job);
+                        remaining.add(job);
+                        display.add(job);
+                    } else {
+                        display.add(job);
                     }
                 }
 
-                for (int i = 0; i < running.size(); i++) {
-                    Job job = running.get(i);
+                for (int i = 0; i < display.size(); i++) {
+                    Job job = display.get(i);
 
                     String marker = " ";
-
-                    if (i == running.size() - 1) {
+                    if (i == display.size() - 1) {
                         marker = "+";
-                    } else if (i == running.size() - 2) {
+                    } else if (i == display.size() - 2) {
                         marker = "-";
                     }
 
-                    out.printf("[%d]%s  Running                 %s%n",
+                    String status = job.process.isAlive() ? "Running" : "Done";
+
+                    out.printf("[%d]%s  %-22s %s%n",
                             job.id,
                             marker,
+                            status,
                             job.command);
                 }
+
+                jobs.clear();
+                jobs.addAll(remaining);
                 if (stdoutFile != null) out.close();
                 continue;
             }
