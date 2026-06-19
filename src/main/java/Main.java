@@ -4,18 +4,17 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
+        File currentDirectory = new File(System.getProperty("user.dir"));
 
         while (true) {
             System.out.print("$ ");
 
             String command = scanner.nextLine();
 
-            // exit builtin
             if (command.equals("exit")) {
                 break;
             }
 
-            // echo builtin
             if (command.startsWith("echo")) {
                 if (command.length() > 4) {
                     System.out.println(command.substring(5));
@@ -25,17 +24,28 @@ public class Main {
                 continue;
             }
 
-            // pwd builtin
             if (command.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory.getAbsolutePath());
                 continue;
             }
 
-            // type builtin
+            if (command.startsWith("cd ")) {
+                String path = command.substring(3);
+                File newDir = new File(path);
+
+                if (newDir.exists() && newDir.isDirectory()) {
+                    currentDirectory = newDir.getAbsoluteFile();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
+
+                continue;
+            }
+
             if (command.startsWith("type ")) {
                 String cmd = command.substring(5);
 
-                if (cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd")) {
+                if (cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type") || cmd.equals("pwd") || cmd.equals("cd")) {
                     System.out.println(cmd + " is a shell builtin");
                 } else {
                     String executablePath = findExecutable(cmd);
@@ -50,7 +60,6 @@ public class Main {
                 continue;
             }
 
-            // Run external programs
             String[] parts = command.split(" ");
             String programName = parts[0];
 
@@ -62,6 +71,7 @@ public class Main {
             }
 
             ProcessBuilder processBuilder = new ProcessBuilder(parts);
+            processBuilder.directory(currentDirectory);
             processBuilder.inheritIO();
 
             Process process = processBuilder.start();
