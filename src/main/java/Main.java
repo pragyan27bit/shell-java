@@ -4,7 +4,7 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
-        File currentDirectory = new File(System.getProperty("user.dir"));
+        File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
             System.out.print("$ ");
@@ -31,10 +31,18 @@ public class Main {
 
             if (command.startsWith("cd ")) {
                 String path = command.substring(3);
-                File newDir = new File(path);
+                File newDir;
+
+                if (path.startsWith("/")) {
+                    newDir = new File(path);
+                } else {
+                    newDir = new File(currentDirectory, path);
+                }
+
+                newDir = newDir.getCanonicalFile();
 
                 if (newDir.exists() && newDir.isDirectory()) {
-                    currentDirectory = newDir.getAbsoluteFile();
+                    currentDirectory = newDir;
                 } else {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
