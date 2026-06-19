@@ -242,15 +242,18 @@ public class Main {
         return null;
     }
 
+    private static boolean isRawMode = false;
+
     private static void enableRawMode() {
         try {
             ProcessBuilder pb = new ProcessBuilder("stty", "-icanon", "-echo");
             pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
             pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
-            pb.start().waitFor();
+            int exitCode = pb.start().waitFor();
+            isRawMode = (exitCode == 0);
         } catch (Exception e) {
-            // Ignore
+            isRawMode = false;
         }
     }
 
@@ -264,6 +267,7 @@ public class Main {
         } catch (Exception e) {
             // Ignore
         }
+        isRawMode = false;
     }
 
     private static String readLine() throws Exception {
@@ -281,35 +285,43 @@ public class Main {
                 }
                 hasChars = true;
                 if (c == '\n' || c == '\r') {
-                    System.out.print("\r\n");
-                    System.out.flush();
+                    if (isRawMode) {
+                        System.out.print("\r\n");
+                        System.out.flush();
+                    }
                     break;
                 } else if (c == '\t') {
-                    String prefix = buffer.toString();
-                    List<String> candidates = List.of("echo", "exit");
-                    List<String> matches = new ArrayList<>();
-                    for (String b : candidates) {
-                        if (b.startsWith(prefix)) {
-                            matches.add(b);
+                    if (isRawMode) {
+                        String prefix = buffer.toString();
+                        List<String> candidates = List.of("echo", "exit");
+                        List<String> matches = new ArrayList<>();
+                        for (String b : candidates) {
+                            if (b.startsWith(prefix)) {
+                                matches.add(b);
+                            }
                         }
-                    }
-                    if (matches.size() == 1) {
-                        String match = matches.get(0);
-                        String suffix = match.substring(prefix.length()) + " ";
-                        buffer.append(suffix);
-                        System.out.print(suffix);
-                        System.out.flush();
+                        if (matches.size() == 1) {
+                            String match = matches.get(0);
+                            String suffix = match.substring(prefix.length()) + " ";
+                            buffer.append(suffix);
+                            System.out.print(suffix);
+                            System.out.flush();
+                        }
                     }
                 } else if (c == 127 || c == 8) {
                     if (buffer.length() > 0) {
                         buffer.deleteCharAt(buffer.length() - 1);
-                        System.out.print("\b \b");
-                        System.out.flush();
+                        if (isRawMode) {
+                            System.out.print("\b \b");
+                            System.out.flush();
+                        }
                     }
                 } else {
                     buffer.append((char) c);
-                    System.out.print((char) c);
-                    System.out.flush();
+                    if (isRawMode) {
+                        System.out.print((char) c);
+                        System.out.flush();
+                    }
                 }
             }
         } finally {
