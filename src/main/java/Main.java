@@ -8,19 +8,12 @@ public class Main {
 
         while (true) {
             System.out.print("$ ");
-
             String command = scanner.nextLine();
 
-            if (command.equals("exit")) {
-                break;
-            }
+            if (command.equals("exit")) break;
 
             if (command.startsWith("echo")) {
-                if (command.length() > 4) {
-                    System.out.println(command.substring(5));
-                } else {
-                    System.out.println();
-                }
+                System.out.println(command.length() > 4 ? command.substring(5) : "");
                 continue;
             }
 
@@ -33,7 +26,9 @@ public class Main {
                 String path = command.substring(3);
                 File newDir;
 
-                if (path.startsWith("/")) {
+                if (path.equals("~")) {
+                    newDir = new File(System.getenv("HOME"));
+                } else if (path.startsWith("/")) {
                     newDir = new File(path);
                 } else {
                     newDir = new File(currentDirectory, path);
@@ -46,7 +41,6 @@ public class Main {
                 } else {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
-
                 continue;
             }
 
@@ -57,21 +51,13 @@ public class Main {
                     System.out.println(cmd + " is a shell builtin");
                 } else {
                     String executablePath = findExecutable(cmd);
-
-                    if (executablePath != null) {
-                        System.out.println(cmd + " is " + executablePath);
-                    } else {
-                        System.out.println(cmd + ": not found");
-                    }
+                    System.out.println(executablePath != null ? cmd + " is " + executablePath : cmd + ": not found");
                 }
-
                 continue;
             }
 
             String[] parts = command.split(" ");
-            String programName = parts[0];
-
-            String executablePath = findExecutable(programName);
+            String executablePath = findExecutable(parts[0]);
 
             if (executablePath == null) {
                 System.out.println(command + ": command not found");
