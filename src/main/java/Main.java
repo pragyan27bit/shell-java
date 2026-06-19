@@ -96,103 +96,127 @@ public class Main {
             }
 
             if (partsList.contains("|")) {
-                int pipeIndex = partsList.indexOf("|");
+                List<List<String>> commands = new ArrayList<>();
+                List<String> currentCmd = new ArrayList<>();
 
-                List<String> leftCommand = new ArrayList<>(partsList.subList(0, pipeIndex));
-                List<String> rightCommand = new ArrayList<>(partsList.subList(pipeIndex + 1, partsList.size()));
+                for (String token : partsList) {
+                    if (token.equals("|")) {
+                        commands.add(currentCmd);
+                        currentCmd = new ArrayList<>();
+                    } else {
+                        currentCmd.add(token);
+                    }
+                }
+                commands.add(currentCmd);
 
-                boolean leftIsBuiltin = isBuiltin(leftCommand.get(0));
-                boolean rightIsBuiltin = isBuiltin(rightCommand.get(0));
+                Process[] processes = new Process[commands.size()];
+                String[] builtinOutputs = new String[commands.size()];
 
                 boolean wasRaw = isRawMode;
                 if (wasRaw) disableRawMode();
 
                 try {
-                    if (leftIsBuiltin && rightIsBuiltin) {
-                        String rightOutput = runBuiltinForPipeline(rightCommand, currentDirectory);
-                        out.print(rightOutput);
-                        out.flush();
-                    } else if (leftIsBuiltin) {
-                        String leftOutput = runBuiltinForPipeline(leftCommand, currentDirectory);
+                    for (int i = 0; i < commands.size(); i++) {
+                        List<String> cmdArgs = commands.get(i);
+                        boolean isBuiltin = isBuiltin(cmdArgs.get(0));
 
-                        ProcessBuilder rightBuilder = new ProcessBuilder(rightCommand);
-                        rightBuilder.directory(currentDirectory);
-                        rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
-                        if (stdoutFile != null) {
-                            rightBuilder.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(stdoutFile) : ProcessBuilder.Redirect.to(stdoutFile));
+                        if (isBuiltin) {
+                            builtinOutputs[i] = runBuiltinForPipeline(cmdArgs, currentDirectory);
                         } else {
-                            rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                        }
-                        if (stderrFile != null) {
-                            rightBuilder.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(stderrFile) : ProcessBuilder.Redirect.to(stderrFile));
-                        } else {
-                            rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        }
+                            ProcessBuilder pb = new ProcessBuilder(cmdArgs);
+                            pb.directory(currentDirectory);
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-                        Process rightProcess = rightBuilder.start();
-                        try (java.io.OutputStream os = rightProcess.getOutputStream()) {
-                            os.write(leftOutput.getBytes());
-                            os.flush();
-                        }
-                        rightProcess.waitFor();
-                    } else if (rightIsBuiltin) {
-                        ProcessBuilder leftBuilder = new ProcessBuilder(leftCommand);
-                        leftBuilder.directory(currentDirectory);
-                        leftBuilder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-                        leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-
-                        Process leftProcess = leftBuilder.start();
-
-                        String rightOutput = runBuiltinForPipeline(rightCommand, currentDirectory);
-                        out.print(rightOutput);
-                        out.flush();
-
-                        leftProcess.waitFor();
-                    } else {
-                        ProcessBuilder leftBuilder = new ProcessBuilder(leftCommand);
-                        leftBuilder.directory(currentDirectory);
-                        leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-
-                        ProcessBuilder rightBuilder = new ProcessBuilder(rightCommand);
-                        rightBuilder.directory(currentDirectory);
-                        rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
-                        if (stdoutFile != null) {
-                            rightBuilder.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(stdoutFile) : ProcessBuilder.Redirect.to(stdoutFile));
-                        } else {
-                            rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                        }
-                        if (stderrFile != null) {
-                            rightBuilder.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(stderrFile) : ProcessBuilder.Redirect.to(stderrFile));
-                        } else {
-                            rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        }
-
-                        Process leftProcess = leftBuilder.start();
-                        Process rightProcess = rightBuilder.start();
-
-                        Thread pipeThread = new Thread(() -> {
-                            try (java.io.InputStream in = leftProcess.getInputStream();
-                                 java.io.OutputStream outStream = rightProcess.getOutputStream()) {
-                                byte[] buffer = new byte[4096];
-                                int read;
-                                while ((read = in.read(buffer)) != -1) {
-                                    outStream.write(buffer, 0, read);
-                                    outStream.flush();
-                                }
-                            } catch (Exception e) {
-                                // ignore
+                            if (i == 0) {
+                                pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                            } else {
+                                pb.redirectInput(ProcessBuilder.Redirect.PIPE);
                             }
-                        });
 
-                        pipeThread.start();
+                            if (i == commands.size() - 1) {
+                                if (stdoutFile != null) {
+                                    pb.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(stdoutFile) : ProcessBuilder.Redirect.to(stdoutFile));
+                                } else {
+                                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                }
+                                if (stderrFile != null) {
+                                    pb.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(stderrFile) : ProcessBuilder.Redirect.to(stderrFile));
+                                } else {
+                                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                }
+                            } else {
+                                boolean nextIsBuiltin = isBuiltin(commands.get(i + 1).get(0));
+                                if (nextIsBuiltin) {
+                                    pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+                                } else {
+                                    pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                                }
+                            }
 
-                        rightProcess.waitFor();
-                        if (leftProcess.isAlive()) {
-                            leftProcess.destroy();
+                            Process currentProcess = pb.start();
+                            processes[i] = currentProcess;
+
+                            if (i > 0) {
+                                if (isBuiltin(commands.get(i - 1).get(0))) {
+                                    final String prevOutput = builtinOutputs[i - 1];
+                                    new Thread(() -> {
+                                        try (java.io.OutputStream os = currentProcess.getOutputStream()) {
+                                            os.write(prevOutput.getBytes());
+                                            os.flush();
+                                        } catch (Exception e) {
+                                            // ignore
+                                        }
+                                    }).start();
+                                } else {
+                                    final Process prevProcess = processes[i - 1];
+                                    new Thread(() -> {
+                                        try (java.io.InputStream in = prevProcess.getInputStream();
+                                             java.io.OutputStream outStream = currentProcess.getOutputStream()) {
+                                            byte[] buffer = new byte[4096];
+                                            int read;
+                                            while ((read = in.read(buffer)) != -1) {
+                                                outStream.write(buffer, 0, read);
+                                                outStream.flush();
+                                            }
+                                        } catch (Exception e) {
+                                            // ignore
+                                        }
+                                    }).start();
+                                }
+                            }
                         }
-                        leftProcess.waitFor();
-                        pipeThread.join();
                     }
+
+                    int lastProcessIndex = -1;
+                    for (int i = processes.length - 1; i >= 0; i--) {
+                        if (processes[i] != null) {
+                            lastProcessIndex = i;
+                            break;
+                        }
+                    }
+
+                    if (lastProcessIndex != -1) {
+                        processes[lastProcessIndex].waitFor();
+                    }
+
+                    for (int i = 0; i < processes.length; i++) {
+                        if (processes[i] != null && processes[i].isAlive()) {
+                            processes[i].destroy();
+                        }
+                    }
+
+                    for (int i = 0; i < processes.length; i++) {
+                        if (processes[i] != null) {
+                            processes[i].waitFor();
+                        }
+                    }
+
+                    if (isBuiltin(commands.get(commands.size() - 1).get(0))) {
+                        String finalOutput = builtinOutputs[commands.size() - 1];
+                        out.print(finalOutput);
+                        out.flush();
+                    }
+
                 } catch (Exception e) {
                     // ignore
                 }
