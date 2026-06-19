@@ -9,10 +9,22 @@ public class Main {
 
             String command = scanner.nextLine();
 
+            // exit builtin
             if (command.equals("exit")) {
-                break; // Exit the shell
+                break;
             }
 
+            // echo builtin
+            if (command.startsWith("echo")) {
+                if (command.length() > 4) {
+                    System.out.println(command.substring(5));
+                } else {
+                    System.out.println();
+                }
+                continue;
+            }
+
+            // Invalid command
             System.out.println(command + ": command not found");
         }
 
