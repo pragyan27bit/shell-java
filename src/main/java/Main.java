@@ -128,9 +128,14 @@ public class Main {
                 Process rightProcess = rightBuilder.start();
 
                 Thread pipeThread = new Thread(() -> {
-                    try {
-                        leftProcess.getInputStream().transferTo(rightProcess.getOutputStream());
-                        rightProcess.getOutputStream().close();
+                    try (java.io.InputStream in = leftProcess.getInputStream();
+                         java.io.OutputStream outStream = rightProcess.getOutputStream()) {
+                        byte[] buffer = new byte[4096];
+                        int read;
+                        while ((read = in.read(buffer)) != -1) {
+                            outStream.write(buffer, 0, read);
+                            outStream.flush();
+                        }
                     } catch (Exception e) {
                         // ignore
                     }
@@ -138,9 +143,12 @@ public class Main {
 
                 pipeThread.start();
 
+                rightProcess.waitFor();
+                if (leftProcess.isAlive()) {
+                    leftProcess.destroy();
+                }
                 leftProcess.waitFor();
                 pipeThread.join();
-                rightProcess.waitFor();
 
                 if (wasRaw) enableRawMode();
 
