@@ -39,7 +39,7 @@ public class Main {
                 for (String dir : directories) {
                     File file = new File(dir, cmd);
 
-                    if (file.exists() && file.isFile()) {
+                    if (file.exists() && file.isFile() && file.canExecute()) {
                         System.out.println(cmd + " is " + file.getAbsolutePath());
                         found = true;
                         break;
