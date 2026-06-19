@@ -95,6 +95,61 @@ public class Main {
                 new FileOutputStream(stderrFile, appendStderr).close();
             }
 
+            if (partsList.contains("|")) {
+                int pipeIndex = partsList.indexOf("|");
+
+                List<String> leftCommand = new ArrayList<>(partsList.subList(0, pipeIndex));
+                List<String> rightCommand = new ArrayList<>(partsList.subList(pipeIndex + 1, partsList.size()));
+
+                ProcessBuilder leftBuilder = new ProcessBuilder(leftCommand);
+                leftBuilder.directory(currentDirectory);
+                leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                ProcessBuilder rightBuilder = new ProcessBuilder(rightCommand);
+                rightBuilder.directory(currentDirectory);
+                rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
+
+                if (stdoutFile != null) {
+                    rightBuilder.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(stdoutFile) : ProcessBuilder.Redirect.to(stdoutFile));
+                } else {
+                    rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                }
+
+                if (stderrFile != null) {
+                    rightBuilder.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(stderrFile) : ProcessBuilder.Redirect.to(stderrFile));
+                } else {
+                    rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+                }
+
+                boolean wasRaw = isRawMode;
+                if (wasRaw) disableRawMode();
+
+                Process leftProcess = leftBuilder.start();
+                Process rightProcess = rightBuilder.start();
+
+                Thread pipeThread = new Thread(() -> {
+                    try {
+                        leftProcess.getInputStream().transferTo(rightProcess.getOutputStream());
+                        rightProcess.getOutputStream().close();
+                    } catch (Exception e) {
+                        // ignore
+                    }
+                });
+
+                pipeThread.start();
+
+                leftProcess.waitFor();
+                pipeThread.join();
+                rightProcess.waitFor();
+
+                if (wasRaw) enableRawMode();
+
+                if (stdoutFile != null) {
+                    out.close();
+                }
+                continue;
+            }
+
             if (cmd.equals("exit")) {
                 if (stdoutFile != null) out.close();
                 break;
