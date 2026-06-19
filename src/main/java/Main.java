@@ -21,11 +21,21 @@ public class Main {
             File stdoutFile = null;
             File stderrFile = null;
 
+            boolean appendStdout = false;
+
             for (int i = 0; i < partsList.size(); i++) {
                 String token = partsList.get(i);
 
                 if (token.equals(">") || token.equals("1>")) {
                     stdoutFile = resolvePath(currentDirectory, partsList.get(i + 1));
+                    appendStdout = false;
+                    partsList = new ArrayList<>(partsList.subList(0, i));
+                    break;
+                }
+
+                if (token.equals(">>") || token.equals("1>>")) {
+                    stdoutFile = resolvePath(currentDirectory, partsList.get(i + 1));
+                    appendStdout = true;
                     partsList = new ArrayList<>(partsList.subList(0, i));
                     break;
                 }
@@ -43,7 +53,7 @@ public class Main {
 
             PrintStream out = System.out;
             if (stdoutFile != null) {
-                out = new PrintStream(new FileOutputStream(stdoutFile, false));
+                out = new PrintStream(new FileOutputStream(stdoutFile, appendStdout));
             }
 
             if (stderrFile != null) {
@@ -123,7 +133,11 @@ public class Main {
             processBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
 
             if (stdoutFile != null) {
-                processBuilder.redirectOutput(stdoutFile);
+                if (appendStdout) {
+                    processBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutFile));
+                } else {
+                    processBuilder.redirectOutput(ProcessBuilder.Redirect.to(stdoutFile));
+                }
             } else {
                 processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             }
