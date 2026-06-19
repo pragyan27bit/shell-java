@@ -100,10 +100,29 @@ public class Main {
             }
 
             if (cmd.equals("jobs")) {
+                List<Job> running = new ArrayList<>();
+
                 for (Job job : jobs) {
                     if (job.process.isAlive()) {
-                        out.println("[" + job.id + "]+  Running                 " + job.command);
+                        running.add(job);
                     }
+                }
+
+                for (int i = 0; i < running.size(); i++) {
+                    Job job = running.get(i);
+
+                    String marker = " ";
+
+                    if (i == running.size() - 1) {
+                        marker = "+";
+                    } else if (i == running.size() - 2) {
+                        marker = "-";
+                    }
+
+                    out.printf("[%d]%s  Running                 %s%n",
+                            job.id,
+                            marker,
+                            job.command);
                 }
                 if (stdoutFile != null) out.close();
                 continue;
