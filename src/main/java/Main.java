@@ -7,13 +7,16 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        Scanner scanner = new Scanner(System.in);
         File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
             System.out.print("$ ");
+            System.out.flush();
 
-            String command = scanner.nextLine();
+            String command = readLine();
+            if (command == null) {
+                break;
+            }
             List<String> partsList = parseCommand(command);
 
             if (partsList.isEmpty()) continue;
@@ -166,8 +169,6 @@ public class Main {
 
             if (stdoutFile != null) out.close();
         }
-
-        scanner.close();
     }
 
     private static File resolvePath(File currentDirectory, String path) throws Exception {
@@ -239,5 +240,75 @@ public class Main {
         }
 
         return null;
+    }
+
+    private static void enableRawMode() {
+        try {
+            String[] cmd = {"/bin/sh", "-c", "stty -icanon -echo < /dev/tty"};
+            Runtime.getRuntime().exec(cmd).waitFor();
+        } catch (Exception e) {
+            // Ignore
+        }
+    }
+
+    private static void disableRawMode() {
+        try {
+            String[] cmd = {"/bin/sh", "-c", "stty sane < /dev/tty"};
+            Runtime.getRuntime().exec(cmd).waitFor();
+        } catch (Exception e) {
+            // Ignore
+        }
+    }
+
+    private static String readLine() throws Exception {
+        enableRawMode();
+        StringBuilder buffer = new StringBuilder();
+        boolean hasChars = false;
+        try {
+            while (true) {
+                int c = System.in.read();
+                if (c == -1) {
+                    if (!hasChars) {
+                        return null;
+                    }
+                    break;
+                }
+                hasChars = true;
+                if (c == '\n' || c == '\r') {
+                    System.out.print("\r\n");
+                    System.out.flush();
+                    break;
+                } else if (c == '\t') {
+                    String prefix = buffer.toString();
+                    List<String> candidates = List.of("echo", "exit");
+                    List<String> matches = new ArrayList<>();
+                    for (String b : candidates) {
+                        if (b.startsWith(prefix)) {
+                            matches.add(b);
+                        }
+                    }
+                    if (matches.size() == 1) {
+                        String match = matches.get(0);
+                        String suffix = match.substring(prefix.length()) + " ";
+                        buffer.append(suffix);
+                        System.out.print(suffix);
+                        System.out.flush();
+                    }
+                } else if (c == 127 || c == 8) {
+                    if (buffer.length() > 0) {
+                        buffer.deleteCharAt(buffer.length() - 1);
+                        System.out.print("\b \b");
+                        System.out.flush();
+                    }
+                } else {
+                    buffer.append((char) c);
+                    System.out.print((char) c);
+                    System.out.flush();
+                }
+            }
+        } finally {
+            disableRawMode();
+        }
+        return buffer.toString();
     }
 }
