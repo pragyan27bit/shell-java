@@ -2,7 +2,7 @@ import java.io.File;
 import java.util.Scanner;
 
 public class Main {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
@@ -28,34 +28,51 @@ public class Main {
 
                 if (cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type")) {
                     System.out.println(cmd + " is a shell builtin");
-                    continue;
-                }
+                } else {
+                    String executablePath = findExecutable(cmd);
 
-                String path = System.getenv("PATH");
-                String[] directories = path.split(":");
-
-                boolean found = false;
-
-                for (String dir : directories) {
-                    File file = new File(dir, cmd);
-
-                    if (file.exists() && file.isFile() && file.canExecute()) {
-                        System.out.println(cmd + " is " + file.getAbsolutePath());
-                        found = true;
-                        break;
+                    if (executablePath != null) {
+                        System.out.println(cmd + " is " + executablePath);
+                    } else {
+                        System.out.println(cmd + ": not found");
                     }
-                }
-
-                if (!found) {
-                    System.out.println(cmd + ": not found");
                 }
 
                 continue;
             }
 
-            System.out.println(command + ": command not found");
+            String[] parts = command.split(" ");
+            String programName = parts[0];
+
+            String executablePath = findExecutable(programName);
+
+            if (executablePath == null) {
+                System.out.println(command + ": command not found");
+                continue;
+            }
+
+            ProcessBuilder processBuilder = new ProcessBuilder(parts);
+            processBuilder.inheritIO();
+
+            Process process = processBuilder.start();
+            process.waitFor();
         }
 
         scanner.close();
+    }
+
+    private static String findExecutable(String cmd) {
+        String path = System.getenv("PATH");
+        String[] directories = path.split(":");
+
+        for (String dir : directories) {
+            File file = new File(dir, cmd);
+
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+
+        return null;
     }
 }
