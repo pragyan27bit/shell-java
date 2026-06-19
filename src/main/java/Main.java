@@ -144,6 +144,13 @@ public class Main {
                 continue;
             }
 
+            boolean runInBackground = false;
+
+            if (partsList.size() > 0 && partsList.get(partsList.size() - 1).equals("&")) {
+                runInBackground = true;
+                partsList.remove(partsList.size() - 1);
+            }
+
             ProcessBuilder processBuilder = new ProcessBuilder(partsList);
             processBuilder.directory(currentDirectory);
             processBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
@@ -164,7 +171,12 @@ public class Main {
             if (wasRaw) disableRawMode();
 
             Process process = processBuilder.start();
-            process.waitFor();
+
+            if (runInBackground) {
+                System.out.println("[1] " + process.pid());
+            } else {
+                process.waitFor();
+            }
 
             if (wasRaw) enableRawMode();
             if (stdoutFile != null) out.close();
