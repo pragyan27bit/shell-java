@@ -46,6 +46,10 @@ public class Main {
                 out = new PrintStream(new FileOutputStream(stdoutFile, false));
             }
 
+            if (stderrFile != null) {
+                new FileOutputStream(stderrFile, false).close();
+            }
+
             if (cmd.equals("exit")) {
                 if (stdoutFile != null) out.close();
                 break;
