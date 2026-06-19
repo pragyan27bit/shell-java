@@ -3,14 +3,11 @@ import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
         enableRawMode();
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            disableRawMode();
-        }));
+        Runtime.getRuntime().addShutdownHook(new Thread(Main::disableRawMode));
 
         File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
@@ -19,16 +16,13 @@ public class Main {
             System.out.flush();
 
             String command = readLine();
-            if (command == null) {
-                break;
-            }
-            List<String> partsList = parseCommand(command);
+            if (command == null) break;
 
+            List<String> partsList = parseCommand(command);
             if (partsList.isEmpty()) continue;
 
             File stdoutFile = null;
             File stderrFile = null;
-
             boolean appendStdout = false;
             boolean appendStderr = false;
 
@@ -82,6 +76,11 @@ public class Main {
                 break;
             }
 
+            if (cmd.equals("jobs")) {
+                if (stdoutFile != null) out.close();
+                continue;
+            }
+
             if (cmd.equals("echo")) {
                 for (int i = 1; i < partsList.size(); i++) {
                     if (i > 1) out.print(" ");
@@ -125,7 +124,8 @@ public class Main {
             if (cmd.equals("type")) {
                 String target = partsList.get(1);
 
-                if (target.equals("echo") || target.equals("exit") || target.equals("type") || target.equals("pwd") || target.equals("cd")) {
+                if (target.equals("echo") || target.equals("exit") || target.equals("type")
+                        || target.equals("pwd") || target.equals("cd") || target.equals("jobs")) {
                     out.println(target + " is a shell builtin");
                 } else {
                     String executablePath = findExecutable(target);
@@ -146,49 +146,33 @@ public class Main {
 
             ProcessBuilder processBuilder = new ProcessBuilder(partsList);
             processBuilder.directory(currentDirectory);
-
             processBuilder.redirectInput(ProcessBuilder.Redirect.INHERIT);
 
             if (stdoutFile != null) {
-                if (appendStdout) {
-                    processBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutFile));
-                } else {
-                    processBuilder.redirectOutput(ProcessBuilder.Redirect.to(stdoutFile));
-                }
+                processBuilder.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(stdoutFile) : ProcessBuilder.Redirect.to(stdoutFile));
             } else {
                 processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             }
 
             if (stderrFile != null) {
-                if (appendStderr) {
-                    processBuilder.redirectError(ProcessBuilder.Redirect.appendTo(stderrFile));
-                } else {
-                    processBuilder.redirectError(ProcessBuilder.Redirect.to(stderrFile));
-                }
+                processBuilder.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(stderrFile) : ProcessBuilder.Redirect.to(stderrFile));
             } else {
                 processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
             }
 
             boolean wasRaw = isRawMode;
-            if (wasRaw) {
-                disableRawMode();
-            }
+            if (wasRaw) disableRawMode();
 
             Process process = processBuilder.start();
             process.waitFor();
 
-            if (wasRaw) {
-                enableRawMode();
-            }
-
+            if (wasRaw) enableRawMode();
             if (stdoutFile != null) out.close();
         }
     }
 
     private static File resolvePath(File currentDirectory, String path) throws Exception {
-        if (path.startsWith("/")) {
-            return new File(path).getCanonicalFile();
-        }
+        if (path.startsWith("/")) return new File(path).getCanonicalFile();
         return new File(currentDirectory, path).getCanonicalFile();
     }
 
@@ -210,7 +194,6 @@ public class Main {
             } else if (inDoubleQuote && ch == '\\') {
                 if (i + 1 < input.length()) {
                     char next = input.charAt(i + 1);
-
                     if (next == '"' || next == '\\') {
                         current.append(next);
                         i++;
@@ -234,10 +217,7 @@ public class Main {
             }
         }
 
-        if (current.length() > 0) {
-            parts.add(current.toString());
-        }
-
+        if (current.length() > 0) parts.add(current.toString());
         return parts;
     }
 
@@ -247,7 +227,6 @@ public class Main {
 
         for (String dir : directories) {
             File file = new File(dir, cmd);
-
             if (file.exists() && file.isFile() && file.canExecute()) {
                 return file.getAbsolutePath();
             }
@@ -287,15 +266,17 @@ public class Main {
     private static String readLine() throws Exception {
         StringBuilder buffer = new StringBuilder();
         boolean hasChars = false;
+
         while (true) {
             int c = System.in.read();
+
             if (c == -1) {
-                if (!hasChars) {
-                    return null;
-                }
+                if (!hasChars) return null;
                 break;
             }
+
             hasChars = true;
+
             if (c == '\n' || c == '\r') {
                 if (isRawMode) {
                     System.out.print("\r\n");
@@ -307,16 +288,21 @@ public class Main {
                     String prefix = buffer.toString();
                     List<String> candidates = List.of("echo", "exit");
                     List<String> matches = new ArrayList<>();
-                    for (String b : candidates) {
-                        if (b.startsWith(prefix)) {
-                            matches.add(b);
+
+                    for (String builtin : candidates) {
+                        if (builtin.startsWith(prefix)) {
+                            matches.add(builtin);
                         }
                     }
+
                     if (matches.size() == 1) {
                         String match = matches.get(0);
                         String suffix = match.substring(prefix.length()) + " ";
                         buffer.append(suffix);
                         System.out.print(suffix);
+                        System.out.flush();
+                    } else if (matches.isEmpty()) {
+                        System.out.print("\u0007");
                         System.out.flush();
                     }
                 }
@@ -336,6 +322,7 @@ public class Main {
                 }
             }
         }
+
         return buffer.toString();
     }
 }
