@@ -5,7 +5,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Main {
+    static class Job {
+        int id;
+        Process process;
+        String command;
+
+        Job(int id, Process process, String command) {
+            this.id = id;
+            this.process = process;
+            this.command = command;
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        List<Job> jobs = new ArrayList<>();
+        int nextJobId = 1;
+
         enableRawMode();
         Runtime.getRuntime().addShutdownHook(new Thread(Main::disableRawMode));
 
@@ -60,6 +75,14 @@ public class Main {
 
             if (partsList.isEmpty()) continue;
 
+            boolean runInBackground = false;
+            String originalCommand = command;
+
+            if (partsList.size() > 0 && partsList.get(partsList.size() - 1).equals("&")) {
+                runInBackground = true;
+                partsList.remove(partsList.size() - 1);
+            }
+
             String cmd = partsList.get(0);
 
             PrintStream out = System.out;
@@ -77,6 +100,11 @@ public class Main {
             }
 
             if (cmd.equals("jobs")) {
+                for (Job job : jobs) {
+                    if (job.process.isAlive()) {
+                        out.println("[" + job.id + "]+  Running                 " + job.command);
+                    }
+                }
                 if (stdoutFile != null) out.close();
                 continue;
             }
@@ -144,12 +172,7 @@ public class Main {
                 continue;
             }
 
-            boolean runInBackground = false;
 
-            if (partsList.size() > 0 && partsList.get(partsList.size() - 1).equals("&")) {
-                runInBackground = true;
-                partsList.remove(partsList.size() - 1);
-            }
 
             ProcessBuilder processBuilder = new ProcessBuilder(partsList);
             processBuilder.directory(currentDirectory);
@@ -173,7 +196,9 @@ public class Main {
             Process process = processBuilder.start();
 
             if (runInBackground) {
-                System.out.println("[1] " + process.pid());
+                Job job = new Job(nextJobId++, process, originalCommand);
+                jobs.add(job);
+                System.out.println("[" + job.id + "] " + process.pid());
             } else {
                 process.waitFor();
             }
