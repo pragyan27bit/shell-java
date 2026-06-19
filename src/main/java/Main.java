@@ -244,8 +244,11 @@ public class Main {
 
     private static void enableRawMode() {
         try {
-            String[] cmd = {"/bin/sh", "-c", "stty -icanon -echo < /dev/tty"};
-            Runtime.getRuntime().exec(cmd).waitFor();
+            ProcessBuilder pb = new ProcessBuilder("stty", "-icanon", "-echo");
+            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+            pb.start().waitFor();
         } catch (Exception e) {
             // Ignore
         }
@@ -253,8 +256,11 @@ public class Main {
 
     private static void disableRawMode() {
         try {
-            String[] cmd = {"/bin/sh", "-c", "stty sane < /dev/tty"};
-            Runtime.getRuntime().exec(cmd).waitFor();
+            ProcessBuilder pb = new ProcessBuilder("stty", "sane");
+            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+            pb.start().waitFor();
         } catch (Exception e) {
             // Ignore
         }
