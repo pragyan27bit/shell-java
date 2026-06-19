@@ -19,7 +19,6 @@ public class Main {
 
     public static void main(String[] args) throws Exception {
         List<Job> jobs = new ArrayList<>();
-        int nextJobId = 1;
 
         enableRawMode();
         Runtime.getRuntime().addShutdownHook(new Thread(Main::disableRawMode));
@@ -230,7 +229,18 @@ public class Main {
             Process process = processBuilder.start();
 
             if (runInBackground) {
-                Job job = new Job(nextJobId++, process, originalCommand);
+                int id;
+                if (jobs.isEmpty()) {
+                    id = 1;
+                } else {
+                    int max = 0;
+                    for (Job j : jobs) {
+                        max = Math.max(max, j.id);
+                    }
+                    id = max + 1;
+                }
+
+                Job job = new Job(id, process, originalCommand);
                 jobs.add(job);
                 System.out.println("[" + job.id + "] " + process.pid());
             } else {
