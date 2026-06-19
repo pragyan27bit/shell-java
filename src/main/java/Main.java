@@ -76,17 +76,21 @@ public class Main {
 
             String executablePath = findExecutable(cmd);
 
-            if (executablePath == null) {
-                System.out.println(cmd + ": command not found");
-                continue;
-            }
+if (executablePath == null) {
+    System.out.println(cmd + ": command not found");
+    continue;
+}
 
-            ProcessBuilder processBuilder = new ProcessBuilder(partsList);
-            processBuilder.directory(currentDirectory);
-            processBuilder.inheritIO();
+List<String> commandToRun = new ArrayList<>();
+commandToRun.add(executablePath);
+commandToRun.addAll(partsList.subList(1, partsList.size()));
 
-            Process process = processBuilder.start();
-            process.waitFor();
+ProcessBuilder processBuilder = new ProcessBuilder(commandToRun);
+processBuilder.directory(currentDirectory);
+processBuilder.inheritIO();
+
+Process process = processBuilder.start();
+process.waitFor();
         }
 
         scanner.close();
