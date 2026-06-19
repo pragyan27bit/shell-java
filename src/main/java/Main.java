@@ -106,16 +106,34 @@ private static List<String> parseCommand(String input) {
                 current.append(input.charAt(i + 1));
                 i++;
             }
-        } else if (ch == '\'' && !inDoubleQuote) {
+        }
+        else if (inDoubleQuote && ch == '\\') {
+            if (i + 1 < input.length()) {
+                char next = input.charAt(i + 1);
+
+                if (next == '"' || next == '\\') {
+                    current.append(next);
+                    i++;
+                } else {
+                    current.append('\\');
+                }
+            } else {
+                current.append('\\');
+            }
+        }
+        else if (ch == '\'' && !inDoubleQuote) {
             inSingleQuote = !inSingleQuote;
-        } else if (ch == '"' && !inSingleQuote) {
+        }
+        else if (ch == '"' && !inSingleQuote) {
             inDoubleQuote = !inDoubleQuote;
-        } else if ((ch == ' ' || ch == '\t') && !inSingleQuote && !inDoubleQuote) {
+        }
+        else if ((ch == ' ' || ch == '\t') && !inSingleQuote && !inDoubleQuote) {
             if (current.length() > 0) {
                 parts.add(current.toString());
                 current.setLength(0);
             }
-        } else {
+        }
+        else {
             current.append(ch);
         }
     }
