@@ -27,6 +27,8 @@ public class Main {
         File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
+            reapFinishedJobs(jobs);
+
             System.out.print("$ ");
             System.out.flush();
 
@@ -302,6 +304,25 @@ public class Main {
         }
 
         return null;
+    }
+
+    private static void reapFinishedJobs(List<Job> jobs) {
+        List<Job> remaining = new ArrayList<>();
+
+        for (Job job : jobs) {
+            if (job.process.isAlive()) {
+                remaining.add(job);
+            } else {
+                String commandToPrint = job.command;
+                if (commandToPrint.endsWith("&")) {
+                    commandToPrint = commandToPrint.substring(0, commandToPrint.length() - 1).trim();
+                }
+                System.out.printf("[%d]+  Done                    %s%n", job.id, commandToPrint);
+            }
+        }
+
+        jobs.clear();
+        jobs.addAll(remaining);
     }
 
     private static boolean isRawMode = false;
