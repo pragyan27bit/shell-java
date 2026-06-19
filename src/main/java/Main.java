@@ -100,15 +100,14 @@ public class Main {
             }
 
             if (cmd.equals("jobs")) {
-                List<Job> remaining = new ArrayList<>();
                 List<Job> display = new ArrayList<>();
+                List<Job> remaining = new ArrayList<>();
 
                 for (Job job : jobs) {
+                    display.add(job);
+
                     if (job.process.isAlive()) {
                         remaining.add(job);
-                        display.add(job);
-                    } else {
-                        display.add(job);
                     }
                 }
 
@@ -137,6 +136,7 @@ public class Main {
 
                 jobs.clear();
                 jobs.addAll(remaining);
+
                 if (stdoutFile != null) out.close();
                 continue;
             }
