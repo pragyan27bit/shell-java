@@ -101,54 +101,101 @@ public class Main {
                 List<String> leftCommand = new ArrayList<>(partsList.subList(0, pipeIndex));
                 List<String> rightCommand = new ArrayList<>(partsList.subList(pipeIndex + 1, partsList.size()));
 
-                ProcessBuilder leftBuilder = new ProcessBuilder(leftCommand);
-                leftBuilder.directory(currentDirectory);
-                leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-
-                ProcessBuilder rightBuilder = new ProcessBuilder(rightCommand);
-                rightBuilder.directory(currentDirectory);
-                rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
-
-                if (stdoutFile != null) {
-                    rightBuilder.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(stdoutFile) : ProcessBuilder.Redirect.to(stdoutFile));
-                } else {
-                    rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                }
-
-                if (stderrFile != null) {
-                    rightBuilder.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(stderrFile) : ProcessBuilder.Redirect.to(stderrFile));
-                } else {
-                    rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
-                }
+                boolean leftIsBuiltin = isBuiltin(leftCommand.get(0));
+                boolean rightIsBuiltin = isBuiltin(rightCommand.get(0));
 
                 boolean wasRaw = isRawMode;
                 if (wasRaw) disableRawMode();
 
-                Process leftProcess = leftBuilder.start();
-                Process rightProcess = rightBuilder.start();
+                try {
+                    if (leftIsBuiltin && rightIsBuiltin) {
+                        String rightOutput = runBuiltinForPipeline(rightCommand, currentDirectory);
+                        out.print(rightOutput);
+                        out.flush();
+                    } else if (leftIsBuiltin) {
+                        String leftOutput = runBuiltinForPipeline(leftCommand, currentDirectory);
 
-                Thread pipeThread = new Thread(() -> {
-                    try (java.io.InputStream in = leftProcess.getInputStream();
-                         java.io.OutputStream outStream = rightProcess.getOutputStream()) {
-                        byte[] buffer = new byte[4096];
-                        int read;
-                        while ((read = in.read(buffer)) != -1) {
-                            outStream.write(buffer, 0, read);
-                            outStream.flush();
+                        ProcessBuilder rightBuilder = new ProcessBuilder(rightCommand);
+                        rightBuilder.directory(currentDirectory);
+                        rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
+                        if (stdoutFile != null) {
+                            rightBuilder.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(stdoutFile) : ProcessBuilder.Redirect.to(stdoutFile));
+                        } else {
+                            rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
-                    } catch (Exception e) {
-                        // ignore
+                        if (stderrFile != null) {
+                            rightBuilder.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(stderrFile) : ProcessBuilder.Redirect.to(stderrFile));
+                        } else {
+                            rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+
+                        Process rightProcess = rightBuilder.start();
+                        try (java.io.OutputStream os = rightProcess.getOutputStream()) {
+                            os.write(leftOutput.getBytes());
+                            os.flush();
+                        }
+                        rightProcess.waitFor();
+                    } else if (rightIsBuiltin) {
+                        ProcessBuilder leftBuilder = new ProcessBuilder(leftCommand);
+                        leftBuilder.directory(currentDirectory);
+                        leftBuilder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+                        leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                        Process leftProcess = leftBuilder.start();
+
+                        String rightOutput = runBuiltinForPipeline(rightCommand, currentDirectory);
+                        out.print(rightOutput);
+                        out.flush();
+
+                        leftProcess.waitFor();
+                    } else {
+                        ProcessBuilder leftBuilder = new ProcessBuilder(leftCommand);
+                        leftBuilder.directory(currentDirectory);
+                        leftBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                        ProcessBuilder rightBuilder = new ProcessBuilder(rightCommand);
+                        rightBuilder.directory(currentDirectory);
+                        rightBuilder.redirectInput(ProcessBuilder.Redirect.PIPE);
+                        if (stdoutFile != null) {
+                            rightBuilder.redirectOutput(appendStdout ? ProcessBuilder.Redirect.appendTo(stdoutFile) : ProcessBuilder.Redirect.to(stdoutFile));
+                        } else {
+                            rightBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+                        if (stderrFile != null) {
+                            rightBuilder.redirectError(appendStderr ? ProcessBuilder.Redirect.appendTo(stderrFile) : ProcessBuilder.Redirect.to(stderrFile));
+                        } else {
+                            rightBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+
+                        Process leftProcess = leftBuilder.start();
+                        Process rightProcess = rightBuilder.start();
+
+                        Thread pipeThread = new Thread(() -> {
+                            try (java.io.InputStream in = leftProcess.getInputStream();
+                                 java.io.OutputStream outStream = rightProcess.getOutputStream()) {
+                                byte[] buffer = new byte[4096];
+                                int read;
+                                while ((read = in.read(buffer)) != -1) {
+                                    outStream.write(buffer, 0, read);
+                                    outStream.flush();
+                                }
+                            } catch (Exception e) {
+                                // ignore
+                            }
+                        });
+
+                        pipeThread.start();
+
+                        rightProcess.waitFor();
+                        if (leftProcess.isAlive()) {
+                            leftProcess.destroy();
+                        }
+                        leftProcess.waitFor();
+                        pipeThread.join();
                     }
-                });
-
-                pipeThread.start();
-
-                rightProcess.waitFor();
-                if (leftProcess.isAlive()) {
-                    leftProcess.destroy();
+                } catch (Exception e) {
+                    // ignore
                 }
-                leftProcess.waitFor();
-                pipeThread.join();
 
                 if (wasRaw) enableRawMode();
 
@@ -396,6 +443,46 @@ public class Main {
 
         jobs.clear();
         jobs.addAll(remaining);
+    }
+
+    private static boolean isBuiltin(String cmd) {
+        return cmd.equals("echo") || cmd.equals("exit") || cmd.equals("type")
+                || cmd.equals("pwd") || cmd.equals("cd") || cmd.equals("jobs");
+    }
+
+    private static String runBuiltinForPipeline(List<String> command, File currentDirectory) throws Exception {
+        if (command.isEmpty()) return "";
+
+        String cmd = command.get(0);
+
+        if (cmd.equals("echo")) {
+            StringBuilder result = new StringBuilder();
+            for (int i = 1; i < command.size(); i++) {
+                if (i > 1) result.append(" ");
+                result.append(command.get(i));
+            }
+            result.append("\n");
+            return result.toString();
+        }
+
+        if (cmd.equals("pwd")) {
+            return currentDirectory.getAbsolutePath() + "\n";
+        }
+
+        if (cmd.equals("type")) {
+            String target = command.get(1);
+            if (target.equals("echo") || target.equals("exit") || target.equals("type")
+                    || target.equals("pwd") || target.equals("cd") || target.equals("jobs")) {
+                return target + " is a shell builtin\n";
+            }
+
+            String executablePath = findExecutable(target);
+            return executablePath != null
+                    ? target + " is " + executablePath + "\n"
+                    : target + ": not found\n";
+        }
+
+        return "";
     }
 
     private static boolean isRawMode = false;
