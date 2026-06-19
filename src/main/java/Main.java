@@ -81,11 +81,7 @@ if (executablePath == null) {
     continue;
 }
 
-List<String> commandToRun = new ArrayList<>();
-commandToRun.add(executablePath);
-commandToRun.addAll(partsList.subList(1, partsList.size()));
-
-ProcessBuilder processBuilder = new ProcessBuilder(commandToRun);
+ProcessBuilder processBuilder = new ProcessBuilder(partsList);
 processBuilder.directory(currentDirectory);
 processBuilder.inheritIO();
 
