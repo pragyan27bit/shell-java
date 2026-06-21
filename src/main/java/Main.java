@@ -164,7 +164,7 @@ public class Main {
                                             os.write(prevOutput.getBytes());
                                             os.flush();
                                         } catch (Exception e) {
-                                            // ignore
+
                                         }
                                     }).start();
                                 } else {
@@ -179,7 +179,7 @@ public class Main {
                                                 outStream.flush();
                                             }
                                         } catch (Exception e) {
-                                            // ignore
+
                                         }
                                     }).start();
                                 }
@@ -218,7 +218,7 @@ public class Main {
                     }
 
                 } catch (Exception e) {
-                    // ignore
+
                 }
 
                 if (wasRaw) enableRawMode();
@@ -532,7 +532,7 @@ public class Main {
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
             pb.start().waitFor();
         } catch (Exception e) {
-            // Ignore
+
         }
         isRawMode = false;
     }
